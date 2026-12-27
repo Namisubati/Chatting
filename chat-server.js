@@ -48,7 +48,7 @@ http.createServer(async (req, res) => {
     res.flushHeaders();
     messages.forEach((m) => res.write(`data: ${JSON.stringify(m)}\n\n`));
     clients.add(res);
-    return req.on('close', () => clients.delete(res));
+        return req.on('close', () => { clients.delete(res); if (clients.size === 0) messages.length = 0; });
   }
   if (req.method === 'POST' && req.url === '/send') {
     const body = await readJson(req);

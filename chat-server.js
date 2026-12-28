@@ -31,14 +31,19 @@ button{background:var(--me);color:#fff}#chat{display:none;flex-direction:column;
 #games button{margin:4px}#board{display:grid;gap:2px;width:min(360px,100%);margin:10px auto}
 #board button{margin:0;padding:0;aspect-ratio:1;border-radius:6px;background:var(--card);color:var(--fg);font-size:1.7rem}
 #board button.light{background:#eadcc0;color:#000}#board button.dark{background:#a97c55;color:#000}#board button.sel{outline:3px solid var(--me);outline-offset:-3px}
+#love{display:none;position:fixed;inset:0;z-index:5;background:#000b;align-items:center;justify-content:center;padding:24px}
+#words{max-width:340px;padding:28px 22px;border-radius:22px;border:3px solid #ff2bd6;background:#1a0716;box-shadow:0 0 12px #ff2bd6,0 0 40px #ff2bd6,inset 0 0 18px #ff2bd655;color:#dff4ff;font-size:1.4rem;line-height:1.6;text-align:center}
+#words span{opacity:0;animation:word .5s forwards}@keyframes word{from{opacity:0;text-shadow:0 0 14px #fff}to{opacity:1;text-shadow:0 0 6px #9fd8ff}}
+#kiss{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:6;display:none}
 </style></head><body>
 <form id="login"><h2>Chat for two</h2><input id="name" placeholder="Your name" maxlength="20" required>
 <input id="pw" type="password" placeholder="Room password" required><button>Start chatting</button><div id="err"></div></form>
 <div id="chat"><div id="status">Connecting...</div><div id="list"></div><div id="typing"></div>
 <form id="send"><input id="text" placeholder="Message..." maxlength="1000" autocomplete="off"><button>Send</button></form></div>
 <div id="games"><button onclick="hideGames()">✕ Back to chat</button><h2>🎮 Games</h2>
-<button onclick="pick('ttt')">Tic tac toe</button><button onclick="pick('chess')">Chess</button><button onclick="pick('duel')">1D shooter</button>
+<button onclick="pick('ttt')">Tic tac toe</button><button onclick="pick('sos')">SOS</button>
 <p id="info">Pick a game</p><div id="board"></div><div id="ctrl"></div></div>
+<div id="love"><div id="words"></div></div><canvas id="kiss"></canvas>
 <script>
 const $=id=>document.getElementById(id);let me,token,timer,last=0;const unseen=new Set();
 const post=(u,b)=>fetch(u,{method:'POST',body:JSON.stringify({token,...b})});
@@ -50,6 +55,8 @@ const es=new EventSource('/events?token='+token+'&name='+encodeURIComponent(me))
 es.onopen=()=>$('list').textContent='';
 es.onerror=()=>{$('status').textContent=es.readyState===2?'Room full or session ended. Reload.':'Reconnecting...'};
 es.onmessage=ev=>{const m=JSON.parse(ev.data);
+if(m.type==='love'){showLove(m.key);return}
+if(m.type==='kiss'){showKiss();return}
 if(m.type==='games'){$('games').style.display='block';draw();return}
 if(m.type==='game'){if(m.state)G[m.game]=m.state;else delete G[m.game];draw();return}
 if(m.type==='online'){players=m.names.slice().sort();draw();const o=m.names.slice();o.splice(o.indexOf(me),1);$('status').textContent=o.length?'🟢 '+o[0]+' is online':'⚪ Partner is offline';return}
@@ -67,36 +74,50 @@ k.onclick=ev=>{ev.stopPropagation();p.remove();post('/react',{name:me,id:m.id,em
 if(isNew){if(!mine)$('typing').textContent='';$('list').scrollTop=1e9}
 if(!mine&&!m.seen){unseen.add(m.id);markSeen()}};
 document.onvisibilitychange=markSeen;};
-let players=[],cur='',sel='',Chess;const G={};
-const PIECE={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+let players=[],cur='',sel='';const G={};
 function hideGames(){$('games').style.display='none'}
-async function pick(g){cur=g;sel='';if(g==='chess'&&!Chess){$('info').textContent='Loading chess...';
-try{Chess=(await import('https://cdn.jsdelivr.net/npm/chess.js@1.0.0/+esm')).Chess}catch(e){$('info').textContent='Could not load chess.';return}}draw()}
+function pick(g){cur=g;sel='';draw()}
 function save(st){post('/game',{game:cur,state:st})}
 function btn(box,label,fn,cls){const b=document.createElement('button');b.textContent=label;b.onclick=fn;if(cls)b.className=cls;$(box).append(b);return b}
-function draw(){if(!cur||(cur==='chess'&&!Chess))return;$('board').textContent='';$('ctrl').textContent='';
+function draw(){if(!cur)return;$('board').textContent='';$('ctrl').textContent='';
 if(players.length<2){$('info').textContent='Waiting for your partner...';return}
-const i=players.indexOf(me);({ttt:drawTtt,chess:drawChess,duel:drawDuel})[cur](i);btn('ctrl','New game',()=>save(null))}
+const i=players.indexOf(me);({ttt:drawTtt,sos:drawSos})[cur](i);btn('ctrl','New game',()=>save(null))}
 function drawTtt(i){const c=G.ttt||Array(9).fill('');$('board').style.gridTemplateColumns='repeat(3,1fr)';
 const win=['012','345','678','036','147','258','048','246'].map(l=>c[l[0]]&&c[l[0]]===c[l[1]]&&c[l[0]]===c[l[2]]?c[l[0]]:'').find(Boolean);
 const turn=c.filter(Boolean).length%2,my='XO'[i];
 $('info').textContent=win?(win===my?'You win! 🎉':'You lose'):c.every(Boolean)?'Draw':'You are '+my+' · '+(turn===i?'Your turn':'Their turn');
 c.forEach((v,k)=>btn('board',v,()=>{if(win||v||turn!==i)return;const n=c.slice();n[k]=my;save(n)}))}
-function drawChess(i){const g=new Chess(G.chess||undefined),my=i?'b':'w';$('board').style.gridTemplateColumns='repeat(8,1fr)';
-$('info').textContent=g.isCheckmate()?(g.turn()===my?'Checkmate, you lose':'Checkmate, you win! 🎉'):g.isDraw()?'Draw':'You are '+(i?'Black':'White')+' · '+(g.turn()===my?'Your turn':'Their turn')+(g.inCheck()?' · Check!':'');
-const to=sel?g.moves({square:sel,verbose:true}).map(x=>x.to):[];
-for(let k=0;k<64;k++){const n=i?63-k:k,f=n%8,r=8-Math.floor(n/8),sq='abcdefgh'[f]+r,p=g.get(sq);
-const b=btn('board',p?PIECE[p.type]+'\uFE0E':(to.includes(sq)?'•':''),()=>{if(g.turn()!==my)return;
-if(to.includes(sq)){g.move({from:sel,to:sq,promotion:'q'});sel='';save(g.fen())}else{sel=p&&p.color===my?sq:'';draw()}},((f+r)%2?'dark':'light')+(sq===sel||to.includes(sq)?' sel':''));
-if(p){b.style.color=p.color==='w'?'#fff':'#000';b.style.textShadow=p.color==='w'?'0 0 3px #000':'none'}}}
-function drawDuel(i){const d=G.duel||{pos:[0,8],hp:[3,3],shield:[0,0],turn:0},o=1-i;$('board').style.gridTemplateColumns='repeat(9,1fr)';
-for(let k=0;k<9;k++)btn('board',k===d.pos[i]?'🙂':k===d.pos[o]?'👾':'',()=>{});
-const over=!d.hp[0]||!d.hp[1],mine=!over&&d.turn===i;
-$('info').textContent=(over?(d.hp[i]?'You win! 🎉':'You lose'):mine?'Your turn':'Their turn')+' · You ❤️'+d.hp[i]+' · Them ❤️'+d.hp[o]+' · Shot range: 3';
-const act=a=>{const n=JSON.parse(JSON.stringify(d));n.shield[i]=0;
-if(a==='shield')n.shield[i]=1;else if(a==='shoot'){if(Math.abs(n.pos[i]-n.pos[o])<=3&&!n.shield[o])n.hp[o]--}
-else{const x=n.pos[i]+a;if(x<0||x>8||x===n.pos[o])return;n.pos[i]=x}n.turn=o;save(n)};
-if(mine){btn('ctrl','⬅️',()=>act(-1));btn('ctrl','➡️',()=>act(1));btn('ctrl','🔫 Shoot',()=>act('shoot'));btn('ctrl','🛡️ Shield',()=>act('shield'))}}
+//SOS
+let letter='S';
+function sosCount(c,k){let n=0;const x=k%6,y=Math.floor(k/6),get=(a,b)=>a<0||a>5||b<0||b>5?'':c[b*6+a];
+for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
+if(c[k]==='O'&&get(x-dx,y-dy)==='S'&&get(x+dx,y+dy)==='S')n++;
+if(c[k]==='S')for(const q of [1,-1])if(get(x+q*dx,y+q*dy)==='O'&&get(x+2*q*dx,y+2*q*dy)==='S')n++}
+return n}
+//ENDSOS
+function drawSos(i){const d=G.sos||{c:Array(36).fill(''),score:[0,0],turn:0},o=1-i,over=d.c.every(Boolean),a=d.score[i],z=d.score[o];
+$('board').style.gridTemplateColumns='repeat(6,1fr)';
+$('info').textContent=(over?(a>z?'You win! 🎉':a<z?'You lose':'Draw'):d.turn===i?'Your turn':'Their turn')+' · You '+a+' · Them '+z;
+d.c.forEach((v,k)=>btn('board',v,()=>{if(v||d.turn!==i)return;const n=JSON.parse(JSON.stringify(d));n.c[k]=letter;
+const got=sosCount(n.c,k);n.score[i]+=got;if(!got)n.turn=o;save(n)}));
+for(const x of ['S','O']){const b=btn('ctrl',(letter===x?'✔ ':'')+x,()=>{letter=x;draw()})}}
+const LOVE={'10:45':'This is the time when you both got into a relationship.','2033x':'Will you marry me?',
+'3wed':'Kitni acchi baat hai na maine uss din ye faisla leliya tha ki tumhara boyfriend banunga warna na jane aaj bhi waisa hi rhta meri jindagi to sudharne ke liye sukriya meri jaan'};
+let ready=0;
+function showLove(key){const w=LOVE[key].split(' ');$('words').textContent='';
+w.forEach((t,k)=>{const sp=document.createElement('span');sp.textContent=t;sp.style.animationDelay=k*.3+'s';$('words').append(sp,' ')});
+ready=Date.now()+w.length*300+200;$('text').blur();$('love').style.display='flex'}
+$('love').onclick=e=>{if(e.target===$('love')&&Date.now()>ready)$('love').style.display='none'};
+function showKiss(){const cv=$('kiss'),W=cv.width=innerWidth,H=cv.height=innerHeight,c=cv.getContext('2d');cv.style.display='block';
+const stamp=document.createElement('canvas');stamp.width=stamp.height=256;const s=stamp.getContext('2d');
+s.font='200px sans-serif';s.textAlign='center';s.textBaseline='middle';s.fillText('😘',128,140);
+const reach=Math.hypot(W,H)/2,bits=Array.from({length:1000},()=>({a:Math.random()*6.283,d:(.15+Math.random()*.85)*reach,z:14+Math.random()*22}));
+let t0;const frame=now=>{t0=t0||now;const t=(now-t0)/1500;c.clearRect(0,0,W,H);
+if(t>=1){cv.style.display='none';return}
+if(t<.45){const z=40+Math.pow(t/.45,2)*Math.min(W,H)*.9;c.drawImage(stamp,(W-z)/2,(H-z)/2,z,z)}
+else{const u=(t-.45)/.55,e=1-Math.pow(1-u,3);c.globalAlpha=Math.min(1,(1-u)*2);
+for(const p of bits)c.drawImage(stamp,W/2+Math.cos(p.a)*p.d*e-p.z/2,H/2+Math.sin(p.a)*p.d*e-p.z/2,p.z,p.z);c.globalAlpha=1}
+requestAnimationFrame(frame)};requestAnimationFrame(frame)}
 function markSeen(){if(document.hidden)return;unseen.forEach(id=>post('/seen',{name:me,id}));unseen.clear()}
 $('text').oninput=()=>{if(Date.now()-last>1000){last=Date.now();post('/typing',{name:me})}};
 $('send').onsubmit=async e=>{e.preventDefault();const t=$('text').value.trim();if(!t)return;
@@ -152,7 +173,7 @@ http.createServer(async (req, res) => {
     return reply(res, 200);
   }
   if (url.pathname === '/game') {
-    if (['ttt', 'chess', 'duel'].includes(body.game)) {
+    if (['ttt', 'sos'].includes(body.game)) {
       if (body.state) games[body.game] = body.state; else delete games[body.game];
       broadcast({ type: 'game', game: body.game, state: body.state });
     }
@@ -166,6 +187,9 @@ http.createServer(async (req, res) => {
       if (messages.length > 200) messages.shift();
       broadcast(m);
       if (text.trim().toLowerCase() === '19dec') broadcast({ type: 'games' });
+      const key = text.trim().toLowerCase();
+      if (['10:45', '2033x', '3wed'].includes(key)) broadcast({ type: 'love', key });
+      if (key === 'kiss') broadcast({ type: 'kiss' });
     }
     return reply(res, 200);
   }

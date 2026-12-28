@@ -114,7 +114,7 @@ let d=document.getElementById('m'+m.id);const isNew=!d;
 if(isNew){d=document.createElement('div');d.id='m'+m.id;$('list').append(d)}
 const mine=m.name===me,n=document.createElement('small'),r=document.createElement('div');
 d.className='m'+(mine?' me':'');r.className='r';r.textContent=Object.values(m.reacts).join(' ');
-n.textContent=m.name+' · '+new Date(m.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(mine?(m.seen?' · ✓✓ Seen':' · ✓ Sent'):'');
+n.textContent=m.name+' · '+new Date(m.time).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',hour12:true})+(mine?(m.seen?' · ✓✓ Seen':' · ✓ Sent'):'');
 let body=d.querySelector('audio,.gift');
 if(!body&&m.scratch){body=document.createElement('button');body.className='gift';body.textContent=mine?'🎁 Your scratch card':'🎁 Tap to scratch';body.onclick=ev=>{ev.stopPropagation();openCard(m.text)}}
 if(!body&&m.audio){body=document.createElement('audio');body.controls=true;body.src=m.audio;body.onclick=ev=>ev.stopPropagation()}

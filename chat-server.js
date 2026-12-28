@@ -41,7 +41,7 @@ button{background:var(--me);color:#fff}#chat{display:none;flex-direction:column;
 <div id="chat"><div id="status">Connecting...</div><div id="list"></div><div id="typing"></div>
 <form id="send"><input id="text" placeholder="Message..." maxlength="1000" autocomplete="off"><button>Send</button></form></div>
 <div id="games"><button onclick="hideGames()">✕ Back to chat</button><h2>🎮 Games</h2>
-<button onclick="pick('ttt')">Tic tac toe</button><button onclick="pick('sos')">SOS</button>
+<button onclick="pick('ttt')">Tic tac toe</button>
 <p id="info">Pick a game</p><div id="board"></div><div id="ctrl"></div></div>
 <div id="love"><div id="words"></div></div><canvas id="kiss"></canvas>
 <script>
@@ -81,28 +81,14 @@ function save(st){post('/game',{game:cur,state:st})}
 function btn(box,label,fn,cls){const b=document.createElement('button');b.textContent=label;b.onclick=fn;if(cls)b.className=cls;$(box).append(b);return b}
 function draw(){if(!cur)return;$('board').textContent='';$('ctrl').textContent='';
 if(players.length<2){$('info').textContent='Waiting for your partner...';return}
-const i=players.indexOf(me);({ttt:drawTtt,sos:drawSos})[cur](i);btn('ctrl','New game',()=>save(null))}
+const i=players.indexOf(me);({ttt:drawTtt})[cur](i);btn('ctrl','New game',()=>save(null))}
 function drawTtt(i){const c=G.ttt||Array(9).fill('');$('board').style.gridTemplateColumns='repeat(3,1fr)';
 const win=['012','345','678','036','147','258','048','246'].map(l=>c[l[0]]&&c[l[0]]===c[l[1]]&&c[l[0]]===c[l[2]]?c[l[0]]:'').find(Boolean);
 const turn=c.filter(Boolean).length%2,my='XO'[i];
 $('info').textContent=win?(win===my?'You win! 🎉':'You lose'):c.every(Boolean)?'Draw':'You are '+my+' · '+(turn===i?'Your turn':'Their turn');
 c.forEach((v,k)=>btn('board',v,()=>{if(win||v||turn!==i)return;const n=c.slice();n[k]=my;save(n)}))}
-//SOS
-let letter='S';
-function sosCount(c,k){let n=0;const x=k%6,y=Math.floor(k/6),get=(a,b)=>a<0||a>5||b<0||b>5?'':c[b*6+a];
-for(const [dx,dy] of [[1,0],[0,1],[1,1],[1,-1]]){
-if(c[k]==='O'&&get(x-dx,y-dy)==='S'&&get(x+dx,y+dy)==='S')n++;
-if(c[k]==='S')for(const q of [1,-1])if(get(x+q*dx,y+q*dy)==='O'&&get(x+2*q*dx,y+2*q*dy)==='S')n++}
-return n}
-//ENDSOS
-function drawSos(i){const d=G.sos||{c:Array(36).fill(''),score:[0,0],turn:0},o=1-i,over=d.c.every(Boolean),a=d.score[i],z=d.score[o];
-$('board').style.gridTemplateColumns='repeat(6,1fr)';
-$('info').textContent=(over?(a>z?'You win! 🎉':a<z?'You lose':'Draw'):d.turn===i?'Your turn':'Their turn')+' · You '+a+' · Them '+z;
-d.c.forEach((v,k)=>btn('board',v,()=>{if(v||d.turn!==i)return;const n=JSON.parse(JSON.stringify(d));n.c[k]=letter;
-const got=sosCount(n.c,k);n.score[i]+=got;if(!got)n.turn=o;save(n)}));
-for(const x of ['S','O']){const b=btn('ctrl',(letter===x?'✔ ':'')+x,()=>{letter=x;draw()})}}
 const LOVE={'10:45':'This is the time when you both got into a relationship.','2033x':'Will you marry me?',
-'3wed':'Kitni acchi baat hai na maine uss din ye faisla leliya tha ki tumhara boyfriend banunga warna na jane aaj bhi waisa hi rhta meri jindagi to sudharne ke liye sukriya meri jaan'};
+'3wed':'Kitni acchi baat hai na maine uss din ye faisla leliya tha ki tumhara boyfriend banunga warna na jane aaj bhi waisa hi rhta meri jindagi ko sudharne ke liye sukriya meri jaan'};
 let ready=0;
 function showLove(key){const w=LOVE[key].split(' ');$('words').textContent='';
 w.forEach((t,k)=>{const sp=document.createElement('span');sp.textContent=t;sp.style.animationDelay=k*.3+'s';$('words').append(sp,' ')});
@@ -173,7 +159,7 @@ http.createServer(async (req, res) => {
     return reply(res, 200);
   }
   if (url.pathname === '/game') {
-    if (['ttt', 'sos'].includes(body.game)) {
+    if (['ttt'].includes(body.game)) {
       if (body.state) games[body.game] = body.state; else delete games[body.game];
       broadcast({ type: 'game', game: body.game, state: body.state });
     }

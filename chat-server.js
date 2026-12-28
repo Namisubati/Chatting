@@ -15,7 +15,7 @@ let games = {};
 let fails = 0, windowStart = Date.now();
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Chat for two</title><style>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Tic Tac Toe</title><style>
 :root{--bg:#f6f4fb;--fg:#1d1830;--card:#fff;--me:#5b3fd1}
 @media(prefers-color-scheme:dark){:root{--bg:#121019;--fg:#eeeaf8;--card:#241f33;--me:#6d4fe0;color-scheme:dark}}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--fg)}
@@ -35,6 +35,10 @@ button{background:var(--me);color:#fff}#chat{display:none;flex-direction:column;
 #words{max-width:340px;padding:28px 22px;border-radius:22px;border:3px solid #ff2bd6;background:#1a0716;box-shadow:0 0 12px #ff2bd6,0 0 40px #ff2bd6,inset 0 0 18px #ff2bd655;color:#dff4ff;font-size:1.4rem;line-height:1.6;text-align:center}
 #words span{opacity:0;animation:word .5s forwards}@keyframes word{from{opacity:0;text-shadow:0 0 14px #fff}to{opacity:1;text-shadow:0 0 6px #9fd8ff}}
 #kiss{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:6;display:none}
+#cover{position:fixed;inset:0;z-index:4;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
+#stop{position:absolute;top:12px;right:12px;background:none;border:0;padding:6px;font-size:1.6rem}
+#solo{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:min(320px,90vw)}
+#solo button{aspect-ratio:1;border-radius:12px;background:var(--card);color:var(--fg);font-size:2.4rem;padding:0}
 </style></head><body>
 <form id="login"><h2>Chat for two</h2><input id="name" placeholder="Your name" maxlength="20" required>
 <input id="pw" type="password" placeholder="Room password" required><button>Start chatting</button><div id="err"></div></form>
@@ -44,6 +48,7 @@ button{background:var(--me);color:#fff}#chat{display:none;flex-direction:column;
 <button onclick="pick('ttt')">Tic tac toe</button>
 <p id="info">Pick a game</p><div id="board"></div><div id="ctrl"></div></div>
 <div id="love"><div id="words"></div></div><canvas id="kiss"></canvas>
+<div id="cover"><button id="stop">🛑</button><h2>Tic Tac Toe</h2><div id="note"></div><div id="solo"></div><button id="again">New game</button></div>
 <script>
 const $=id=>document.getElementById(id);let me,token,timer,last=0;const unseen=new Set();
 const post=(u,b)=>fetch(u,{method:'POST',body:JSON.stringify({token,...b})});
@@ -57,6 +62,7 @@ es.onerror=()=>{$('status').textContent=es.readyState===2?'Room full or session 
 es.onmessage=ev=>{const m=JSON.parse(ev.data);
 if(m.type==='love'){showLove(m.key);return}
 if(m.type==='kiss'){showKiss();return}
+if(m.type==='kill'){kill();return}
 if(m.type==='games'){$('games').style.display='block';draw();return}
 if(m.type==='game'){if(m.state)G[m.game]=m.state;else delete G[m.game];draw();return}
 if(m.type==='online'){players=m.names.slice().sort();draw();const o=m.names.slice();o.splice(o.indexOf(me),1);$('status').textContent=o.length?'🟢 '+o[0]+' is online':'⚪ Partner is offline';return}
@@ -104,9 +110,24 @@ if(t<.45){const z=40+Math.pow(t/.45,2)*Math.min(W,H)*.9;c.drawImage(stamp,(W-z)/
 else{const u=(t-.45)/.55,e=1-Math.pow(1-u,3);c.globalAlpha=Math.min(1,(1-u)*2);
 for(const p of bits)c.drawImage(stamp,W/2+Math.cos(p.a)*p.d*e-p.z/2,H/2+Math.sin(p.a)*p.d*e-p.z/2,p.z,p.z);c.globalAlpha=1}
 requestAnimationFrame(frame)};requestAnimationFrame(frame)}
+function kill(){$('list').textContent='';$('text').value='';$('typing').textContent='';unseen.clear();
+$('love').style.display='none';$('words').textContent='';$('kiss').style.display='none';
+$('text').blur();$('games').style.display='block';pick('ttt')}
+//COVER
+let cells,done;
+const WINS=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const won=p=>WINS.some(l=>l.every(k=>cells[k]===p));
+function finish(){done=won('X')?'You win! 🎉':won('O')?'You lose':cells.every(Boolean)?'Draw':'';return done}
+function phone(){const free=cells.map((v,k)=>v?-1:k).filter(k=>k>=0);
+const spot=p=>free.find(k=>WINS.some(l=>l.includes(k)&&l.every(j=>j===k||cells[j]===p)));
+let k=spot('O');if(k===undefined)k=spot('X');if(k===undefined)k=free[Math.floor(Math.random()*free.length)];cells[k]='O'}
+function solo(){$('note').textContent=done||'Your turn (X)';$('solo').textContent='';
+cells.forEach((v,k)=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>{if(v||done)return;cells[k]='X';if(!finish()){phone();finish()}solo()};$('solo').append(b)})}
+function reset(){cells=Array(9).fill('');done='';solo()}
+$('again').onclick=reset;$('stop').onclick=()=>$('cover').style.display='none';reset();
 function markSeen(){if(document.hidden)return;unseen.forEach(id=>post('/seen',{name:me,id}));unseen.clear()}
 $('text').oninput=()=>{if(Date.now()-last>1000){last=Date.now();post('/typing',{name:me})}};
-$('send').onsubmit=async e=>{e.preventDefault();const t=$('text').value.trim();if(!t)return;
+$('send').onsubmit=async e=>{e.preventDefault();const t=$('text').value.trim();if(!t)return;if(t.toLowerCase()==='x')kill();
 const r=await post('/send',{name:me,text:t});if(r.ok)$('text').value='';else alert('Not sent. Reload and try again.')};
 </script></body></html>`;
 
@@ -167,6 +188,11 @@ http.createServer(async (req, res) => {
   }
   if (url.pathname === '/send') {
     const text = String(body.text || '').slice(0, 1000);
+    if (name && text.trim().toLowerCase() === 'x') {
+      messages.length = 0;
+      broadcast({ type: 'kill' });
+      return reply(res, 200);
+    }
     if (name && text) {
       const m = { id: nextId++, name, text, time: Date.now(), seen: false, reacts: {} };
       messages.push(m);

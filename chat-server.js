@@ -39,11 +39,12 @@ button{background:var(--me);color:#fff}#chat{display:none;flex-direction:column;
 #stop{position:absolute;top:12px;right:12px;background:none;border:0;padding:6px;font-size:1.6rem}
 #solo{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:min(320px,90vw)}
 #solo button{aspect-ratio:1;border-radius:12px;background:var(--card);color:var(--fg);font-size:2.4rem;padding:0}
+audio{display:block;width:230px;max-width:100%}
 </style></head><body>
 <form id="login"><h2>Chat for two</h2><input id="name" placeholder="Your name" maxlength="20" required>
 <input id="pw" type="password" placeholder="Room password" required><button>Start chatting</button><div id="err"></div></form>
 <div id="chat"><div id="status">Connecting...</div><div id="list"></div><div id="typing"></div>
-<form id="send"><input id="text" placeholder="Message..." maxlength="1000" autocomplete="off"><button>Send</button></form></div>
+<form id="send"><button type="button" id="mic">🎤</button><input id="text" placeholder="Message..." maxlength="1000" autocomplete="off"><button>Send</button></form></div>
 <div id="games"><button onclick="hideGames()">✕ Back to chat</button><h2>🎮 Games</h2>
 <button onclick="pick('ttt')">Tic tac toe</button>
 <p id="info">Pick a game</p><div id="board"></div><div id="ctrl"></div></div>
@@ -72,7 +73,10 @@ if(isNew){d=document.createElement('div');d.id='m'+m.id;$('list').append(d)}
 const mine=m.name===me,n=document.createElement('small'),r=document.createElement('div');
 d.className='m'+(mine?' me':'');r.className='r';r.textContent=Object.values(m.reacts).join(' ');
 n.textContent=m.name+' · '+new Date(m.time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(mine?(m.seen?' · ✓✓ Seen':' · ✓ Sent'):'');
-d.replaceChildren(n,document.createTextNode(m.text),r);
+let body=d.querySelector('audio');
+if(!body&&m.audio){body=document.createElement('audio');body.controls=true;body.src=m.audio;body.onclick=ev=>ev.stopPropagation()}
+if(body&&!isNew){d.querySelector('small').replaceWith(n);d.querySelector('.r').replaceWith(r)}
+else d.replaceChildren(n,body||document.createTextNode(m.text),r);
 d.onclick=()=>{const old=d.querySelector('.pick');if(old){old.remove();return}
 const p=document.createElement('div');p.className='pick';
 for(const x of ['❤️','😂','👍','😮','😢']){const k=document.createElement('button');k.textContent=x;
@@ -110,7 +114,7 @@ if(t<.45){const z=40+Math.pow(t/.45,2)*Math.min(W,H)*.9;c.drawImage(stamp,(W-z)/
 else{const u=(t-.45)/.55,e=1-Math.pow(1-u,3);c.globalAlpha=Math.min(1,(1-u)*2);
 for(const p of bits)c.drawImage(stamp,W/2+Math.cos(p.a)*p.d*e-p.z/2,H/2+Math.sin(p.a)*p.d*e-p.z/2,p.z,p.z);c.globalAlpha=1}
 requestAnimationFrame(frame)};requestAnimationFrame(frame)}
-function kill(){$('list').textContent='';$('text').value='';$('typing').textContent='';unseen.clear();
+function kill(){dropVoice();$('list').textContent='';$('text').value='';$('typing').textContent='';unseen.clear();
 $('love').style.display='none';$('words').textContent='';$('kiss').style.display='none';
 $('text').blur();$('games').style.display='block';pick('ttt')}
 //COVER
@@ -125,16 +129,26 @@ function solo(){$('note').textContent=done||'Your turn (X)';$('solo').textConten
 cells.forEach((v,k)=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>{if(v||done)return;cells[k]='X';if(!finish()){phone();finish()}solo()};$('solo').append(b)})}
 function reset(){cells=Array(9).fill('');done='';solo()}
 $('again').onclick=reset;$('stop').onclick=()=>$('cover').style.display='none';reset();
+let rec,stopper;
+function dropVoice(){if(rec&&rec.state==='recording'){rec.drop=true;rec.stop()}}
+$('mic').onclick=async()=>{if(rec&&rec.state==='recording'){rec.stop();return}
+let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){alert('Allow microphone access to send voice messages.');return}
+const parts=[];rec=new MediaRecorder(stream,{audioBitsPerSecond:24000});const mr=rec;
+mr.ondataavailable=e=>parts.push(e.data);
+mr.onstop=()=>{clearTimeout(stopper);stream.getTracks().forEach(t=>t.stop());$('mic').textContent='🎤';if(mr.drop)return;
+const f=new FileReader();f.onload=async()=>{const r=await post('/send',{name:me,audio:f.result});if(!r.ok)alert('Voice message not sent.')};
+f.readAsDataURL(new Blob(parts,{type:mr.mimeType}))};
+mr.start();$('mic').textContent='⏹️';stopper=setTimeout(()=>{if(mr.state==='recording')mr.stop()},60000)};
 function markSeen(){if(document.hidden)return;unseen.forEach(id=>post('/seen',{name:me,id}));unseen.clear()}
 $('text').oninput=()=>{if(Date.now()-last>1000){last=Date.now();post('/typing',{name:me})}};
 $('send').onsubmit=async e=>{e.preventDefault();const t=$('text').value.trim();if(!t)return;if(t.toLowerCase()==='x')kill();
 const r=await post('/send',{name:me,text:t});if(r.ok)$('text').value='';else alert('Not sent. Reload and try again.')};
 </script></body></html>`;
 
-function readJson(req) {
+function readJson(req, limit = 5000) {
   return new Promise((resolve) => {
     let body = '';
-    req.on('data', (c) => { body += c; if (body.length > 5000) req.destroy(); });
+    req.on('data', (c) => { body += c; if (body.length > limit) req.destroy(); });
     req.on('end', () => { try { resolve(JSON.parse(body) || {}); } catch { resolve({}); } });
   });
 }
@@ -158,7 +172,7 @@ http.createServer(async (req, res) => {
     return req.on('close', () => { clients.delete(res); if (clients.size === 0) { messages.length = 0; games = {}; } else online(); });
   }
   if (req.method !== 'POST') return reply(res, 404);
-  const body = await readJson(req);
+  const body = await readJson(req, url.pathname === '/send' ? 1500000 : 5000);
   if (url.pathname === '/login') {
     if (Date.now() - windowStart > 600000) { fails = 0; windowStart = Date.now(); }
     if (fails >= 10) return reply(res, 429);
@@ -193,10 +207,14 @@ http.createServer(async (req, res) => {
       broadcast({ type: 'kill' });
       return reply(res, 200);
     }
-    if (name && text) {
+    const audio = /^data:audio\/(webm|mp4|ogg)[^,]*;base64,[A-Za-z0-9+\/=]+$/.test(body.audio) ? body.audio : '';
+    if (name && (text || audio)) {
       const m = { id: nextId++, name, text, time: Date.now(), seen: false, reacts: {} };
+      if (audio) m.audio = audio;
       messages.push(m);
       if (messages.length > 200) messages.shift();
+      const voices = messages.filter((x) => x.audio);
+      if (voices.length > 30) messages.splice(messages.indexOf(voices[0]), 1);
       broadcast(m);
       if (text.trim().toLowerCase() === '19dec') broadcast({ type: 'games' });
       const key = text.trim().toLowerCase();

@@ -120,11 +120,12 @@ width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#reply button{
 #foil{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #codes{display:none;position:fixed;inset:0;z-index:7;background:#000b;align-items:center;justify-content:center;padding:16px}#codes>div{background:var(--card);border-radius:18px;padding:16px;width:min(360px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px;text-align:center}#codelist{margin:0;overflow:auto;min-height:0;text-align:left;user-select:text;-webkit-user-select:text}
 #later{display:none;position:fixed;inset:0;z-index:6;background:#000b;align-items:center;justify-content:center;padding:16px}#later>div{background:var(--card);color:var(--fg);border-radius:18px;padding:16px;width:min(360px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px;text-align:center}#later textarea,#later input{font:inherit;flex:none;width:100%;background:var(--bg);color:var(--fg);border:1px solid #8884;border-radius:12px;padding:10px}.li{display:flex;gap:8px;align-items:center;text-align:left;overflow-wrap:anywhere;margin-top:6px}.li span{flex:1;min-width:0}
+#send{align-items:flex-end}#text{flex:1;min-width:0;font:inherit;line-height:1.3;padding:12px;border-radius:22px;border:1px solid #8884;background:var(--card);color:var(--fg);resize:none;max-height:120px;overflow-y:auto}
 </style></head><body>
 <form id="login"><h2>Chat for two</h2><input id="name" placeholder="Your name" maxlength="20" required>
 <input id="pw" type="password" placeholder="Room password" required><button>Start chatting</button><div id="err"></div></form>
 <div id="chat"><div id="status">Connecting...</div><div id="tools"><button type="button" id="makeCard">🎁 Scratch card</button><button type="button" id="openLater">⏰ Schedule</button></div><div id="list"></div><div id="typing"></div><div id="reply"><span id="rtext"></span><button id="rx">✕</button></div>
-<form id="send"><button type="button" id="mic">🎤</button><input id="text" placeholder="Message..." maxlength="1000" autocomplete="off"><button>Send</button></form></div>
+<form id="send"><button type="button" id="mic">🎤</button><textarea id="text" rows="1" enterkeyhint="enter" placeholder="Message..." maxlength="1000" autocomplete="off"></textarea><button id="sendbtn">Send</button></form></div>
 <div id="games"><button onclick="hideGames()">✕ Back to chat</button><h2>🎮 Games</h2>
 <button onclick="pick('ttt')">Tic tac toe</button>
 <p id="info">Pick a game</p><div id="board"></div><div id="ctrl"></div></div>
@@ -257,7 +258,7 @@ if(t<.45){const z=40+Math.pow(t/.45,2)*Math.min(W,H)*.9;c.drawImage(stamp,(W-z)/
 else{const u=(t-.45)/.55,e=1-Math.pow(1-u,3);c.globalAlpha=Math.min(1,(1-u)*2);
 for(const p of bits)c.drawImage(small,W/2+Math.cos(p.a)*p.d*e-p.z/2,H/2+Math.sin(p.a)*p.d*e-p.z/2,p.z,p.z);c.globalAlpha=1}
 requestAnimationFrame(frame)};requestAnimationFrame(frame)}
-function kill(){$('codes').style.display='none';$('later').style.display='none';dropVoice();pts=null;lines= [];paint();$('board2').style.display='none';$('card').style.display='none';$('secret').textContent='';setReply(null);$('list').textContent='';$('text').value='';$('typing').textContent='';unseen.clear();
+function kill(){$('codes').style.display='none';$('later').style.display='none';dropVoice();pts=null;lines= [];paint();$('board2').style.display='none';$('card').style.display='none';$('secret').textContent='';setReply(null);$('list').textContent='';$('text').value='';$('text').style.height='';$('typing').textContent='';unseen.clear();
 $('love').style.display='none';$('words').textContent='';$('kiss').style.display='none';
 $('text').blur();$('games').style.display='block';pick('ttt')}
 //NOTIFY: only Yami is told when Jagrati enters
@@ -327,7 +328,7 @@ function openDoodle(){$('text').blur();$('board2').style.display='flex';paint()}
 $('closeDraw').onclick=()=>$('board2').style.display='none';
 $('wipe').onclick=()=>post('/draw',{clear:true});
 $('makeCard').onclick=async()=>{const t=$('text').value.trim();if(!t){alert('Type your secret message first, then tap Scratch card.');return}
-const r=await post('/send',{name:me,text:t,scratch:true,replyId});if(r.ok) {$('text').value='';setReply(null)}};
+const r=await post('/send',{name:me,text:t,scratch:true,replyId});if(r.ok) {$('text').value='';grow();setReply(null)}};
 function openCard(t){$('text').blur();$('secret').textContent=t;$('card').style.display='flex';
 const f=$('foil'),g=f.getContext('2d');f.width=f.clientWidth;f.height=f.clientHeight;g.globalCompositeOperation='source-over';
 const grad=g.createLinearGradient(0,0,f.width,f.height);grad.addColorStop(0,'#9ca3af');grad.addColorStop(.5,'#f3f4f6');grad.addColorStop(1,'#9ca3af');
@@ -338,8 +339,10 @@ f.onpointerdown=e=> {down=true;f.setPointerCapture(e.pointerId);rub(e)};f.onpoin
 $('closeCard').onclick=()=>{$('card').style.display='none';$('secret').textContent=''};
 function markSeen(){if(document.hidden)return;unseen.forEach(id=>post('/seen', {name:me,id}));unseen.clear()}
 $('text').oninput=()=>{if(Date.now()-last>1000){last=Date.now();post('/typing',{name:me})}};
-$('send').onsubmit=async e=>{e.preventDefault();const t=$('text').value.trim();if(!t)return;if(t.toLowerCase()==='codes'&&isYami()){$('text').value='';$('text').blur();$('copyCodes').textContent='📋 Copy';$('codes').style.display='flex';return}if(t.toLowerCase()==='x')kill();
-const r=await post('/send',{name:me,text:t,replyId});if(r.ok) {$('text').value='';setReply(null)}else alert('Not sent. Reload and try again.')};
+const grow=()=>{const t=$('text');t.style.height='auto';if(t.value)t.style.height=t.scrollHeight+2+'px'};
+$('text').addEventListener('input',grow);$('sendbtn').onpointerdown=e=>e.preventDefault();
+$('send').onsubmit=async e=>{e.preventDefault();const t=$('text').value.trim();if(!t)return;if(t.toLowerCase()==='codes'&&isYami()){$('text').value='';grow();$('text').blur();$('copyCodes').textContent='📋 Copy';$('codes').style.display='flex';return}if(t.toLowerCase()==='x')kill();
+const r=await post('/send',{name:me,text:t,replyId});if(r.ok) {$('text').value='';grow();setReply(null)}else alert('Not sent. Reload and try again.')};
 </script></body></html>`;
 function readJson(req, limit = 5000) {
 return new Promise((resolve) => {
